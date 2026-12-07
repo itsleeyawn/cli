@@ -33,3 +33,12 @@ kill %1
 ```
 
 Numbers depend on the machine. Close other programs before a run.
+
+## Spike test (Tenzin)
+
+`spike_test.py` runs the same `http GET` flow in three 20 s phases: 1 user, a sudden jump to 20 users, then 1 user again. It prints a table per phase and the recovery time, and saves `spike_results.csv` and `spike_chart.png` here.
+
+```bash
+pip install psutil matplotlib
+python courseProjectDocs/performance-testing/spike_test.py 1 20 20
+```

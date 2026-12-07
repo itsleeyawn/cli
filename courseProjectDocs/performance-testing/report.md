@@ -73,7 +73,62 @@ The HTTP request itself is a small part of the time. Every invocation pays the s
 
 Recommended improvement: import heavy modules (Pygments formatters, `requests` extras) lazily, only when the command needs them.
 
-### 5. Group contributions
+## Tenzin: Spike Test
+
+### 1. Test scope and design
+
+A spike test checks what happens when traffic jumps suddenly (for example a CI job or script that starts many `http` calls at once) and whether things go back to normal afterwards.
+
+- **Component tested:** the same user flow as the load test, one full `http GET <url>` command.
+- **Server:** the same local `ThreadingHTTPServer` with a small JSON body.
+- **Load generator:** [spike_test.py](spike_test.py) (our script, based on `load_test.py`, that changes the number of active users by phase).
+- **Resource monitor:** `psutil` (system CPU %, memory of all `httpie` processes, every 1 s).
+- **Chart:** `matplotlib`, from the per-second data in [spike_results.csv](spike_results.csv).
+
+### 2. Configuration
+
+| Phase | Time | Concurrent users |
+|---|---|---|
+| Baseline | 0-20 s | 1 |
+| Spike | 20-40 s | 20 (all start at the same moment, no ramp-up) |
+| Recovery | 40-60 s | 1 |
+
+Think time 0. Command: `python courseProjectDocs/performance-testing/spike_test.py 1 20 20`.
+
+Machine: macOS, Apple Silicon, 11 CPU cores, Python 3.13.
+
+### 3. Results
+
+| Metric | Baseline (1 user) | Spike (20 users) | Recovery (1 user) |
+|---|---|---|---|
+| Requests | 99 | 305 | 95 |
+| Errors | 0 | 0 | 0 |
+| Throughput | 4.9 req/s | 14.3 req/s | 5.7 req/s |
+| Latency avg | 203 ms | 1351 ms | 205 ms |
+| Latency p50 | 191 ms | 1323 ms | 194 ms |
+| Latency p95 | 298 ms | 1769 ms | 281 ms |
+| Latency max | 374 ms | 1998 ms | 423 ms |
+| CPU (system) avg | 29% | 98% | 42% |
+| Memory (httpie processes) avg / max | 52 MB / 75 MB | 882 MB / 1063 MB | 101 MB / 890 MB |
+
+The recovery memory max is from the first second after the spike, while the last spike requests were still finishing.
+
+**Recovery time:** average latency was back within 20% of the baseline 3 s after the spike ended.
+
+Chart (users, latency, throughput, CPU and memory per second): [spike_chart.png](spike_chart.png)
+
+### 4. Performance finding
+
+**A sudden spike maxes out the CPU right away. HTTPie does not fail, but latency goes up almost 7x and memory goes up about 17x.**
+
+- **Latency jumps at the spike:** average 203 ms to 1351 ms, p95 298 ms to 1769 ms.
+- **Throughput does not keep up:** 20x the users gave only 2.9x the throughput (4.9 to 14.3 req/s) because CPU was at 98% for the whole spike. The extra users just wait for CPU, which matches the load test finding that startup imports are CPU-bound.
+- **Memory spike:** every `http` call is its own Python process, so memory grows with the number of users, from 52 MB to 882 MB on average and over 1 GB at the peak. On a small CI runner this could run out of memory.
+- **Recovers quickly:** 0 errors, latency back to normal in 3 s, and memory back down, so there is no leak.
+
+Recommended improvement: lazy-import heavy modules (same as the load test) to cut CPU and memory per call, and limit scripts that run `http` in parallel to about the number of CPU cores.
+
+## Group contributions
 
 **Leon**
 
@@ -82,4 +137,5 @@ Recommended improvement: import heavy modules (Pygments formatters, `requests` e
 
 **Tenzin**
 
-- TODO
+- Spike test: wrote `spike_test.py`, ran the 1 -> 20 -> 1 user spike, made the chart
+- Spike test section of the report and README
