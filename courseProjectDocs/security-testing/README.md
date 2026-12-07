@@ -20,3 +20,16 @@ pip-audit
 2. Run `pip-audit`. It reports `certifi` (GHSA-6q48-6c7w-9gw2).
 3. Run `pip install -e .` to apply the fixed pin from `setup.cfg`.
 4. Run `pip-audit` again. `certifi` is no longer reported.
+
+
+## Session file permissions (Tenzin)
+
+From the repo root (macOS or Linux; the tests are skipped on Windows):
+
+```bash
+pip install -e '.[test]' bandit
+bandit -r httpie -q
+python -m pytest tests/test_security_session_permissions.py -v
+```
+
+Expected: bandit reports 0 Medium and 0 High issues, and all 4 tests pass.

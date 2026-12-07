@@ -125,7 +125,15 @@ class BaseConfigDict(dict):
             sort_keys=True,
             ensure_ascii=True,
         )
-        self.path.write_text(json_string + '\n', encoding=UTF8)
+        
+        # Session and config files can hold credentials (e.g. ``raw_auth``
+        # or an ``Authorization`` header) in plain text, so create them
+        # readable and writable by the owner only (0600).
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with open(fd, 'w', encoding=UTF8) as f:
+            f.write(json_string + '\n')
+        # O_CREAT's mode only applies to new files; tighten existing ones too.
+        os.chmod(self.path, 0o600)
 
     @property
     def version(self):
